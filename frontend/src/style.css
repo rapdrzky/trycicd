@@ -1,0 +1,159 @@
+:root {
+  color-scheme: light dark;
+  --bg: #0f1115;
+  --surface: #171a21;
+  --border: #2a2f3a;
+  --fg: #e6e8ed;
+  --muted: #9aa3b2;
+  --accent: #4f8cff;
+  --error: #ff6b6b;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: start center;
+  padding: 3rem 1rem;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.app {
+  width: min(640px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 1.75rem;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  flex: 1 1 240px;
+}
+
+.badge {
+  font-size: 0.75rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.badge[data-state='ok'] {
+  color: #7ee787;
+  border-color: #2f6f3b;
+}
+
+.badge[data-state='error'] {
+  color: var(--error);
+  border-color: #7a2f2f;
+}
+
+form {
+  display: flex;
+  gap: 0.5rem;
+}
+
+input[type='text'],
+#title {
+  flex: 1;
+  padding: 0.65rem 0.8rem;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: #0d1016;
+  color: inherit;
+  font: inherit;
+}
+
+button {
+  font: inherit;
+  padding: 0.65rem 1rem;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+
+button:hover {
+  filter: brightness(1.1);
+}
+
+.list {
+  list-style: none;
+  padding: 0;
+  margin: 1.25rem 0 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: #12161d;
+}
+
+.item label {
+  flex: 1;
+  cursor: pointer;
+  word-break: break-word;
+}
+
+.item.done label {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.del {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--muted);
+  padding: 0.35rem 0.7rem;
+  font-size: 0.8rem;
+}
+
+.del:hover {
+  color: var(--error);
+  border-color: var(--error);
+}
+
+.empty,
+.error {
+  margin: 1rem 0 0;
+  font-size: 0.875rem;
+}
+
+.empty {
+  color: var(--muted);
+}
+
+.error {
+  color: var(--error);
+}

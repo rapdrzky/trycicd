@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TryCI/CD — Todo</title>
+    <link rel="icon" href="data:," />
+    <script type="module" src="/src/main.js"></script>
+  </head>
+  <body>
+    <main class="app">
+      <header>
+        <h1>TryCI/CD</h1>
+        <p class="sub">Frontend Vite + backend Node — dipakai untuk uji pipeline GitHub Actions.</p>
+        <span id="health" class="badge" data-state="unknown">health: ?</span>
+      </header>
+
+      <form id="new-todo" autocomplete="off">
+        <input id="title" name="title" placeholder="Apa yang mau dikerjakan?" maxlength="120" required />
+        <button type="submit">Tambah</button>
+      </form>
+
+      <p id="error" class="error" role="alert" hidden></p>
+
+      <ul id="list" class="list" aria-label="Daftar todo"></ul>
+      <p id="empty" class="empty">Belum ada todo.</p>
+    </main>
+  </body>
+</html>
