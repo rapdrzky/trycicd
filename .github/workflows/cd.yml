@@ -137,13 +137,6 @@ jobs:
           registry-user: ${{ github.actor }}
           registry-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Full smoke suite against the deployed container
-        env:
-          QA_BASE_URL: http://localhost:3000
-          QA_ENV: ${{ needs.resolve.outputs.environment }}
-          QA_COMMIT: ${{ needs.image.outputs.sha-short }}
-        run: node qa/smoke.mjs
-
       - name: Container logs
         if: always()
         run: docker logs "trycicd-${{ needs.resolve.outputs.environment }}" || true

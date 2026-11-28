@@ -5,7 +5,7 @@ export default [
   { ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**'] },
   js.configs.recommended,
   {
-    files: ['backend/**/*.js', 'qa/**/*.mjs', 'deploy/**/*.mjs', '*.js'],
+    files: ['backend/**/*.js', '*.js'],
     languageOptions: { ecmaVersion: 2023, sourceType: 'module', globals: globals.node },
   },
   {

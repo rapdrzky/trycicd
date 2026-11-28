@@ -1,5 +1,5 @@
 name: Deploy to environment
-description: Pull the immutable image, run it with the environment's APP_ENV, and verify the health contract. Leaves the container running as trycicd-<env> so the caller can run the smoke suite, then tear it down.
+description: Pull the immutable image, run it with the environment's APP_ENV, and verify the health contract. Leaves the container running as trycicd-<env> so the caller can tear it down.
 
 inputs:
   environment:
@@ -39,13 +39,65 @@ runs:
     - name: Start container (APP_ENV=${{ inputs.environment }})
       shell: bash
       env:
+        IMAGE: ${{ inputs.image }}
+        ENV_NAME: ${{ inputs.environment }}
+        PORT: ${{ inputs.port }}
         GIT_COMMIT: ${{ inputs.expected-sha }}
         APP_VERSION: ${{ inputs.expected-sha }}
-      run: bash deploy/run-env.sh "${{ inputs.image }}" "${{ inputs.environment }}" "${{ inputs.port }}"
+      run: |
+        set -euo pipefail
+        case "$ENV_NAME" in
+          dev | staging | production) ;;
+          *)
+            echo "unknown environment: $ENV_NAME (expected dev|staging|production)" >&2
+            exit 2
+            ;;
+        esac
+        docker rm -f "trycicd-$ENV_NAME" >/dev/null 2>&1 || true
+        docker run -d --name "trycicd-$ENV_NAME" -p "$PORT:3000" \
+          -e APP_ENV="$ENV_NAME" \
+          -e GIT_COMMIT="$GIT_COMMIT" \
+          -e APP_VERSION="$APP_VERSION" \
+          "$IMAGE"
+        for _ in $(seq 1 60); do
+          if body=$(curl -fsS "http://127.0.0.1:$PORT/api/health" 2>/dev/null); then
+            echo "healthy: $body"
+            exit 0
+          fi
+          sleep 1
+        done
+        echo "container did not become healthy within 60s" >&2
+        docker logs "trycicd-$ENV_NAME" >&2 || true
+        exit 1
 
     - name: Verify health contract
       shell: bash
-      run: bash deploy/verify.sh "${{ inputs.environment }}" "${{ inputs.expected-sha }}" "${{ inputs.port }}"
+      env:
+        EXPECTED_ENV: ${{ inputs.environment }}
+        EXPECTED_SHA: ${{ inputs.expected-sha }}
+        PORT: ${{ inputs.port }}
+      run: |
+        set -euo pipefail
+        body=$(curl -fsS "http://127.0.0.1:$PORT/api/health")
+        echo "health: $body"
+        printf '%s' "$body" | node -e '
+          const expectedEnv = process.env.EXPECTED_ENV;
+          const expectedSha = process.env.EXPECTED_SHA;
+          const chunks = [];
+          for await (const chunk of process.stdin) chunks.push(chunk);
+          const fail = (msg) => { console.error(`FAIL ${msg}`); process.exit(1); };
+          let health;
+          try {
+            health = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+          } catch {
+            fail("health response is not JSON");
+          }
+          if (!expectedEnv || !expectedSha) fail("EXPECTED_ENV and EXPECTED_SHA are required");
+          if (health.status !== "ok") fail(`status is ${health.status}`);
+          if (health.environment !== expectedEnv) fail(`environment ${health.environment} != ${expectedEnv}`);
+          if (!String(health.commit).startsWith(expectedSha)) fail(`commit ${health.commit} != ${expectedSha}`);
+          console.log(`OK ${expectedEnv} serves ${health.commit} (v${health.version})`);
+        '
 
     - name: Container logs on failure
       if: failure()
