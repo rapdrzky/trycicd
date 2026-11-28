@@ -1,10 +1,16 @@
 # TryCI/CD
 
+[![CI](https://github.com/rapdrzky/trycicd/actions/workflows/ci.yml/badge.svg)](https://github.com/rapdrzky/trycicd/actions/workflows/ci.yml)
+
 Aplikasi todo kecil (frontend + backend) yang dipakai sebagai bahan uji pipeline
 **GitHub Actions**: lint → unit test → coverage gate → build → QA smoke → image.
 
 Tujuannya bukan fiturnya, tapi alur CI/CD-nya yang bisa dibaca, dijalankan, dan
 dibuktikan hijau.
+
+- Repo: <https://github.com/rapdrzky/trycicd>
+- Actions: <https://github.com/rapdrzky/trycicd/actions>
+- Image: `ghcr.io/rapdrzky/trycicd:latest` (juga `sha-<sha>`, `v*`)
 
 ## Stack
 
