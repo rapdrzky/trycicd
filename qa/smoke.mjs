@@ -7,7 +7,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /**
  * Two modes:
- *  - local (default): spawn backend/src/server.js on a random port, needs frontend/dist
+ *  - local (default): spawn backend/src/main.js on a random port, needs frontend/dist
  *  - remote: set QA_BASE_URL to test an already running deployment
  *
  * QA_ENV=dev|staging|production asserts the health endpoint reports that environment.
@@ -26,7 +26,7 @@ function spawnServer() {
     process.exit(1);
   }
 
-  child = spawn(process.execPath, [resolve(root, 'backend/src/server.js')], {
+  child = spawn(process.execPath, [resolve(root, 'backend/src/main.js')], {
     cwd: root,
     env: { ...process.env, PORT: '0', APP_ENV: expectedEnv ?? 'dev' },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -86,6 +86,18 @@ check('health reports the expected environment and commit', async () => {
 check('GET /api/todos → array', async () => {
   const { res, body } = await json('/api/todos');
   if (res.status !== 200 || !Array.isArray(body)) throw new Error(`got ${res.status}`);
+});
+
+check('GET /api/todos items match the Todo contract', async () => {
+  const { body } = await json('/api/todos');
+  if (!Array.isArray(body)) throw new Error('body is not an array');
+  for (const [index, todo] of body.entries()) {
+    const where = `items[${index}]`;
+    if (!Number.isInteger(todo.id) || todo.id <= 0) throw new Error(`${where}.id must be a positive integer`);
+    if (typeof todo.title !== 'string' || todo.title.trim() === '') throw new Error(`${where}.title must be a non-empty string`);
+    if (typeof todo.done !== 'boolean') throw new Error(`${where}.done must be a boolean`);
+    if (typeof todo.createdAt !== 'string' || Number.isNaN(Date.parse(todo.createdAt))) throw new Error(`${where}.createdAt must be an ISO date`);
+  }
 });
 
 check('POST /api/todos → 201 and persists', async () => {

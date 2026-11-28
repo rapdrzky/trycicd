@@ -17,7 +17,9 @@ dieksekusi otomatis di GitHub Actions (job `lint`, `unit`, `coverage`, `build`, 
 | QC-07 | Routing | Method salah di path valid → 405 | backend unit + QA smoke |
 | QC-08 | Routing | Path API tak dikenal → 404 | backend unit + QA smoke |
 | QC-09 | Keamanan | Path traversal `/../package.json` tidak melayani file | `qa/smoke.mjs` |
-| QC-10 | Keamanan | Body > 16 KB → 413, JSON rusak → 400 | review kode (`server.js`) |
+| QC-10 | Keamanan | Body > 16 KB → 413, JSON rusak → 400 | `backend/test/api.test.js` |
+| QC-10b | Keamanan | Escape `%` rusak → 400 (bukan 500/404) | `backend/test/api.test.js`, `static.test.js` |
+| QC-10c | Kontrak | Bentuk `Todo` (`id`, `title`, `done`, `createdAt`) valid | `qa/smoke.mjs` |
 | QC-11 | Frontend | Submit valid → POST + input dibersihkan | `frontend/src/main.test.js` |
 | QC-12 | Frontend | Submit kosong → pesan validasi, tanpa request | `frontend/src/main.test.js` |
 | QC-13 | Frontend | Error API tampil sebagai pesan, badge jadi `error` | `frontend/src/main.test.js` |

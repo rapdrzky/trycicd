@@ -5,6 +5,8 @@ import { handleRequest } from '../src/routes.js';
 import { TodoStore, validateTitle } from '../src/store.js';
 
 function freshStore() {
+  // Seed data lives only in tests: createApp()/start() build an empty TodoStore,
+  // so production never serves fixture rows.
   return new TodoStore(['write tests', 'ship ci']);
 }
 

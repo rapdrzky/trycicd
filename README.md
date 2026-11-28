@@ -28,20 +28,24 @@ dibuktikan hijau.
 ```
 backend/
   src/config.js    readConfig(): APP_ENV/GIT_COMMIT/APP_VERSION, tolak nilai ngawur
-  src/server.js    HTTP server + static file serving
+  src/app.js       createApp(): factory murni (tanpa listen, tanpa fs saat import)
+  src/static.js    resolveStatic/readStatic + decodePath (400 untuk escape rusak)
   src/routes.js    router tabel (method + regex path)
   src/store.js     TodoStore in-memory + validasi
-  test/            unit test (node:test)
+  src/index.js     start()/close(): bind port, suntik publicDir
+  src/main.js      entry point proses (sinyal, listen)
+  test/            unit (todo, config) + integrasi HTTP (api, static) — node:test
 frontend/
   src/main.js      UI: render, form, toggle, hapus, health (tampilkan environment)
   src/logic.js     fungsi murni (validasi, sort, upsert)
   src/api.js       fetch wrapper + ApiError
   src/*.test.js    unit + UI test (Vitest/jsdom)
-qa/smoke.mjs       QA E2E: 11 cek HTTP (lokal atau QA_BASE_URL ke deployment nyata)
+qa/smoke.mjs       QA E2E: 12 cek HTTP (lokal atau QA_BASE_URL ke deployment nyata)
 deploy/            run-env.sh, verify.sh, assert-health.mjs
 .github/workflows/ ci.yml (gate), cd.yml (dev/staging/production)
 .github/actions/deploy/  composite action: pull, run, verifikasi kontrak health
 docs/QA.md         test plan QC/QA + definition of done
+CONTRIBUTING.md    alur branch, gate lokal, aturan test
 ```
 
 ## Menjalankan lokal
@@ -54,6 +58,15 @@ npm run build       # frontend/dist
 npm start           # http://localhost:3000 (API + UI dari dist)
 node qa/smoke.mjs   # QA E2E, butuh dist hasil build
 ```
+
+Port lain (contoh 8123):
+
+```bash
+PORT=8123 npm start        # API + UI di http://localhost:8123
+```
+
+`npm start` menjalankan `backend/src/main.js`; entry point lama
+`backend/src/server.js` sudah dihapus.
 
 Mode dev dua terminal:
 
