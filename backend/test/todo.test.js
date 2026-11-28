@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readConfig } from '../src/config.js';
 import { handleRequest } from '../src/routes.js';
 import { TodoStore, validateTitle } from '../src/store.js';
 
@@ -46,10 +47,31 @@ test('TodoStore clear empties the store and reuses ids independently', () => {
   assert.equal(other.create('fresh store').id, 1);
 });
 
-test('GET /api/health reports ok and todo count', () => {
-  const res = handleRequest({ method: 'GET', pathname: '/api/health', store: freshStore() });
+test('GET /api/health reports ok, todo count and environment metadata', () => {
+  const res = handleRequest({
+    method: 'GET',
+    pathname: '/api/health',
+    store: freshStore(),
+    config: { environment: 'staging', version: '1.2.3', commit: 'abc1234' },
+  });
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body, { status: 'ok', todos: 2 });
+  assert.deepEqual(res.body, { status: 'ok', environment: 'staging', version: '1.2.3', commit: 'abc1234', todos: 2 });
+});
+
+test('readConfig accepts the three deploy environments and local', () => {
+  for (const env of ['local', 'dev', 'staging', 'production', 'STAGING']) {
+    assert.equal(readConfig({ APP_ENV: env }).environment, env.toLowerCase());
+  }
+  assert.deepEqual(readConfig({}), { environment: 'local', commit: 'unknown', version: '0.0.0' });
+  assert.deepEqual(readConfig({ APP_ENV: 'production', GIT_COMMIT: ' deadbee ', APP_VERSION: ' 2.0.0 ' }), {
+    environment: 'production',
+    commit: 'deadbee',
+    version: '2.0.0',
+  });
+});
+
+test('readConfig rejects an unknown environment name', () => {
+  assert.throws(() => readConfig({ APP_ENV: 'prod' }), /APP_ENV must be one of local, dev, staging, production/);
 });
 
 test('GET /api/todos lists seeded todos', () => {

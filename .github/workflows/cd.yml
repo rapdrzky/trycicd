@@ -1,0 +1,167 @@
+name: CD
+
+# Branch → environment mapping:
+#   develop → dev        (auto)
+#   staging → staging    (auto)
+#   main    → production (automatically gated by the "production" environment;
+#                         add required reviewers in repo settings to make it manual)
+# Every deploy re-runs CI first (workflow_call) — no image ships without lint+tests.
+# ci.yml has no push trigger of its own, so a commit gets exactly one run: the PR
+# gate when it opens a pull request, the deploy pipeline when it lands on a branch.
+
+on:
+  push:
+    branches: [develop, staging, main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to deploy
+        type: choice
+        options: [dev, staging, production]
+        required: true
+
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  resolve:
+    name: Resolve environment
+    runs-on: ubuntu-latest
+    outputs:
+      environment: ${{ steps.pick.outputs.environment }}
+      alias: ${{ steps.pick.outputs.alias }}
+    steps:
+      - id: pick
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            environment="${{ inputs.environment }}"
+            alias=""
+          elif [[ "${{ github.ref_type }}" == "tag" ]]; then
+            environment="production"
+            alias="latest"
+          else
+            case "${{ github.ref_name }}" in
+              develop) environment="dev"; alias="dev" ;;
+              staging) environment="staging"; alias="staging" ;;
+              main) environment="production"; alias="latest" ;;
+              *) echo "branch ${{ github.ref_name }} is not mapped to an environment" >&2; exit 1 ;;
+            esac
+          fi
+          echo "environment=$environment" >> "$GITHUB_OUTPUT"
+          echo "alias=$alias" >> "$GITHUB_OUTPUT"
+          echo "target: $environment${alias:+ (alias $alias)}"
+
+  verify:
+    name: CI
+    needs: resolve
+    uses: ./.github/workflows/ci.yml
+
+  image:
+    name: Build and push image
+    needs: [resolve, verify]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      ref: ${{ steps.vars.outputs.ref }}
+      sha-short: ${{ steps.vars.outputs.sha-short }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: vars
+        shell: bash
+        run: |
+          sha_short=$(git rev-parse --short HEAD)
+          echo "sha-short=$sha_short" >> "$GITHUB_OUTPUT"
+          echo "ref=${{ env.IMAGE }}:sha-$sha_short" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push immutable sha tag
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.vars.outputs.ref }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Point the environment alias at this build
+        if: needs.resolve.outputs.alias != ''
+        shell: bash
+        run: |
+          alias_ref="${{ env.IMAGE }}:${{ needs.resolve.outputs.alias }}"
+          docker buildx imagetools create --tag "$alias_ref" "${{ steps.vars.outputs.ref }}"
+          echo "$alias_ref -> ${{ steps.vars.outputs.ref }}"
+
+  deploy:
+    name: Deploy ${{ needs.resolve.outputs.environment }}
+    needs: [resolve, image]
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ needs.resolve.outputs.environment }}
+      url: http://localhost:3000
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Pull, start and verify the health contract
+        uses: ./.github/actions/deploy
+        with:
+          environment: ${{ needs.resolve.outputs.environment }}
+          image: ${{ needs.image.outputs.ref }}
+          expected-sha: ${{ needs.image.outputs.sha-short }}
+          registry-user: ${{ github.actor }}
+          registry-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Full smoke suite against the deployed container
+        env:
+          QA_BASE_URL: http://localhost:3000
+          QA_ENV: ${{ needs.resolve.outputs.environment }}
+          QA_COMMIT: ${{ needs.image.outputs.sha-short }}
+        run: node qa/smoke.mjs
+
+      - name: Container logs
+        if: always()
+        run: docker logs "trycicd-${{ needs.resolve.outputs.environment }}" || true
+
+      - name: Tear down
+        if: always()
+        run: docker rm -f "trycicd-${{ needs.resolve.outputs.environment }}" || true
+
+      - name: Deployment summary
+        if: success()
+        shell: bash
+        run: |
+          {
+            echo "### Deployed to \`${{ needs.resolve.outputs.environment }}\`"
+            echo ""
+            echo "| Field | Value |"
+            echo "|---|---|"
+            echo "| Image | \`${{ needs.image.outputs.ref }}\` |"
+            echo "| Commit | \`${{ needs.image.outputs.sha-short }}\` |"
+            echo "| Alias | \`${{ needs.resolve.outputs.alias || '—' }}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"

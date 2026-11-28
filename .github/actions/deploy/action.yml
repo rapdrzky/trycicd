@@ -1,0 +1,53 @@
+name: Deploy to environment
+description: Pull the immutable image, run it with the environment's APP_ENV, and verify the health contract. Leaves the container running as trycicd-<env> so the caller can run the smoke suite, then tear it down.
+
+inputs:
+  environment:
+    description: Target environment (dev, staging, production)
+    required: true
+  image:
+    description: Fully qualified image reference, e.g. ghcr.io/owner/repo:sha-abc1234
+    required: true
+  expected-sha:
+    description: Short git SHA the deployment must report
+    required: true
+  registry-user:
+    description: GHCR user (github.actor)
+    required: true
+  registry-token:
+    description: Token with packages:read
+    required: true
+  port:
+    description: Host port to bind on the runner
+    required: false
+    default: '3000'
+
+runs:
+  using: composite
+  steps:
+    - name: Log in to GHCR
+      shell: bash
+      env:
+        TOKEN: ${{ inputs.registry-token }}
+        REGISTRY_USER: ${{ inputs.registry-user }}
+      run: echo "$TOKEN" | docker login ghcr.io -u "$REGISTRY_USER" --password-stdin
+
+    - name: Pull ${{ inputs.image }}
+      shell: bash
+      run: docker pull "${{ inputs.image }}"
+
+    - name: Start container (APP_ENV=${{ inputs.environment }})
+      shell: bash
+      env:
+        GIT_COMMIT: ${{ inputs.expected-sha }}
+        APP_VERSION: ${{ inputs.expected-sha }}
+      run: bash deploy/run-env.sh "${{ inputs.image }}" "${{ inputs.environment }}" "${{ inputs.port }}"
+
+    - name: Verify health contract
+      shell: bash
+      run: bash deploy/verify.sh "${{ inputs.environment }}" "${{ inputs.expected-sha }}" "${{ inputs.port }}"
+
+    - name: Container logs on failure
+      if: failure()
+      shell: bash
+      run: docker logs "trycicd-${{ inputs.environment }}" || true

@@ -4,40 +4,55 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const serverEntry = resolve(root, 'backend/src/server.js');
-const indexFile = resolve(root, 'frontend/dist/index.html');
 
-if (!existsSync(indexFile)) {
-  console.error('frontend/dist missing — run `npm run build` before QA.');
-  process.exit(1);
+/**
+ * Two modes:
+ *  - local (default): spawn backend/src/server.js on a random port, needs frontend/dist
+ *  - remote: set QA_BASE_URL to test an already running deployment
+ *
+ * QA_ENV=dev|staging|production asserts the health endpoint reports that environment.
+ * QA_COMMIT=<sha> asserts the deployment serves that commit.
+ */
+const external = process.env.QA_BASE_URL?.replace(/\/$/, '');
+const expectedEnv = process.env.QA_ENV;
+const expectedCommit = process.env.QA_COMMIT;
+
+let child;
+
+function spawnServer() {
+  const indexFile = resolve(root, 'frontend/dist/index.html');
+  if (!existsSync(indexFile)) {
+    console.error('frontend/dist missing — run `npm run build` before QA.');
+    process.exit(1);
+  }
+
+  child = spawn(process.execPath, [resolve(root, 'backend/src/server.js')], {
+    cwd: root,
+    env: { ...process.env, PORT: '0', APP_ENV: expectedEnv ?? 'dev' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+  return new Promise((ok, fail) => {
+    let out = '';
+    const onData = (chunk) => {
+      out += chunk.toString();
+      const match = /http:\/\/localhost:(\d+)/.exec(out);
+      if (match) {
+        child.stdout.off('data', onData);
+        ok(`http://localhost:${match[1]}`);
+      }
+    };
+    child.stdout.on('data', onData);
+    child.once('exit', (code) => fail(new Error(`server exited early (code ${code}): ${out}`)));
+  });
 }
-
-const child = spawn(process.execPath, [serverEntry], {
-  cwd: root,
-  env: { ...process.env, PORT: '0' },
-  stdio: ['ignore', 'pipe', 'pipe'],
-});
-
-const ready = new Promise((ok, fail) => {
-  let out = '';
-  const onData = (chunk) => {
-    out += chunk.toString();
-    const match = /http:\/\/localhost:(\d+)/.exec(out);
-    if (match) {
-      child.stdout.off('data', onData);
-      ok(Number(match[1]));
-    }
-  };
-  child.stdout.on('data', onData);
-  child.once('exit', (code) => fail(new Error(`server exited early (code ${code}): ${out}`)));
-});
 
 let base;
 try {
-  base = `http://localhost:${await ready}`;
+  base = external ?? (await spawnServer());
 } catch (err) {
   console.error(err.message);
-  child.kill();
+  child?.kill();
   process.exit(1);
 }
 
@@ -60,6 +75,12 @@ let createdId;
 check('GET /api/health → 200 ok', async () => {
   const { res, body } = await json('/api/health');
   if (res.status !== 200 || body.status !== 'ok') throw new Error(`got ${res.status} ${JSON.stringify(body)}`);
+});
+
+check('health reports the expected environment and commit', async () => {
+  const { body } = await json('/api/health');
+  if (expectedEnv && body.environment !== expectedEnv) throw new Error(`environment ${body.environment} != ${expectedEnv}`);
+  if (expectedCommit && !String(body.commit).startsWith(expectedCommit)) throw new Error(`commit ${body.commit} != ${expectedCommit}`);
 });
 
 check('GET /api/todos → array', async () => {
@@ -126,6 +147,6 @@ for (const { name, fn } of cases) {
   }
 }
 
-child.kill();
-console.log(`\n${cases.length - failed}/${cases.length} QA checks passed`);
+child?.kill();
+console.log(`\n${cases.length - failed}/${cases.length} QA checks passed (${external ? `remote ${base}` : 'local build'})`);
 process.exit(failed === 0 ? 0 : 1);

@@ -2,6 +2,7 @@ import { mkdir, readFile, stat } from 'node:fs/promises';
 import http from 'node:http';
 import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readConfig } from './config.js';
 import { handleRequest } from './routes.js';
 import { TodoStore } from './store.js';
 
@@ -53,7 +54,7 @@ async function readJson(req) {
   }
 }
 
-export function createServer({ store = new TodoStore() } = {}) {
+export function createServer({ store = new TodoStore(), config = readConfig() } = {}) {
   return http.createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     let result;
@@ -61,7 +62,7 @@ export function createServer({ store = new TodoStore() } = {}) {
     try {
       if (url.pathname.startsWith('/api/')) {
         const body = req.method === 'POST' || req.method === 'PATCH' ? await readJson(req) : undefined;
-        result = await handleRequest({ method: req.method, pathname: url.pathname, body, store });
+        result = await handleRequest({ method: req.method, pathname: url.pathname, body, store, config });
       } else {
         result = await serveStatic(url.pathname);
       }

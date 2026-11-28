@@ -106,7 +106,7 @@ formEl.addEventListener('submit', (event) => {
 healthEl.addEventListener('click', () => {
   guard(async () => {
     const health = await api.health();
-    healthEl.textContent = `health: ${health.status} · ${health.todos} todo`;
+    healthEl.textContent = `health: ${health.status} · ${health.environment ?? 'local'} · ${health.todos} todo`;
     healthEl.dataset.state = health.status === 'ok' ? 'ok' : 'error';
   });
 });

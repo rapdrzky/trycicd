@@ -27,17 +27,20 @@ dibuktikan hijau.
 
 ```
 backend/
+  src/config.js    readConfig(): APP_ENV/GIT_COMMIT/APP_VERSION, tolak nilai ngawur
   src/server.js    HTTP server + static file serving
   src/routes.js    router tabel (method + regex path)
   src/store.js     TodoStore in-memory + validasi
   test/            unit test (node:test)
 frontend/
-  src/main.js      UI: render, form, toggle, hapus, health
+  src/main.js      UI: render, form, toggle, hapus, health (tampilkan environment)
   src/logic.js     fungsi murni (validasi, sort, upsert)
   src/api.js       fetch wrapper + ApiError
   src/*.test.js    unit + UI test (Vitest/jsdom)
-qa/smoke.mjs       QA E2E: spawn server, 10 cek HTTP
-.github/workflows/ ci.yml (gate), release.yml (image GHCR)
+qa/smoke.mjs       QA E2E: 11 cek HTTP (lokal atau QA_BASE_URL ke deployment nyata)
+deploy/            run-env.sh, verify.sh, assert-health.mjs
+.github/workflows/ ci.yml (gate), cd.yml (dev/staging/production)
+.github/actions/deploy/  composite action: pull, run, verifikasi kontrak health
 docs/QA.md         test plan QC/QA + definition of done
 ```
 
@@ -73,35 +76,90 @@ npm run dev -w frontend    # :5173, proxy /api → :3000
 
 ## Pipeline
 
+### CI — `ci.yml` (gate, semua branch)
+
 ```
 push/PR ─┬─ lint ──────────────┐
          ├─ unit (backend) ────┤
          ├─ unit (frontend) ───┤
          ├─ coverage ──────────┼─> ci-gate
          └─ build ─> qa smoke ─┘
-main ─> verify (ci.yml) ─> build-image ─> ghcr.io/<repo>:latest, sha-<sha>, v*
 ```
 
-- `ci.yml` — gate wajib; `ci-gate` gagal kalau satu job upstream tidak `success`
-  (termasuk kalau di-skip), jadi branch protection cukup mensyaratkan job ini.
-- `release.yml` — memanggil `ci.yml` lewat `workflow_call`; tidak ada jalan pintas
-  publish image tanpa lint + test.
+- `ci-gate` gagal kalau satu job upstream tidak `success` (termasuk di-skip),
+  jadi branch protection cukup mensyaratkan job ini.
 - Coverage: backend `--test-coverage-lines/branches/functions`, frontend lewat
   `thresholds` Vitest. Keduanya gagal keras saat di bawah ambang.
 
-Tambahkan branch protection untuk `main`: wajib PR + status check `CI gate`.
+### CD — `cd.yml` (dev / staging / production)
+
+| Branch / event | Environment | Alias image |
+|---|---|---|
+| `develop` | **dev** (otomatis) | `:dev` |
+| `staging` | **staging** (otomatis) | `:staging` |
+| `main` | **production** (otomatis, dijaga environment `production`) | `:latest` |
+| tag `v*` | **production** | `:latest` |
+| `workflow_dispatch` | pilihan manual | — |
+
+```
+resolve env ─> CI (workflow_call) ─> build & push :sha-<sha> (+ alias)
+                                   ─> deploy: pull, run APP_ENV=<env>, verify health
+                                   ─> QA smoke 11 cek ke container yang benar-benar jalan
+```
+
+- Satu image untuk semua environment; `APP_ENV` dibaca saat runtime sehingga
+  image yang sama dipromosikan naik, bukan dibangun ulang per environment.
+- Tag `:sha-<sha>` selalu immutable. Alias `:dev`/`:staging`/`:latest` digeser
+  dengan `docker buildx imagetools create`, jadi rollback = menunjuk alias ke
+  tag sha lama, tanpa rebuild.
+- Deploy memverifikasi kontrak: `/api/health` harus melaporkan
+  `environment=<target>` **dan** `commit` yang di-deploy. Salah satu beda = job merah.
+- GitHub Environment `production`/`staging`/`dev` dipakai sebagai tempat required
+  reviewer dan secrets per environment. Tambahkan required reviewer di
+  *Settings → Environments → production* supaya deploy production menunggu approval.
+
+## Konfigurasi runtime
+
+| Variabel | Default | Arti |
+|---|---|---|
+| `PORT` | `3000` | Port HTTP |
+| `APP_ENV` | `local` | `local\|dev\|staging\|production`; nilai lain → proses menolak start |
+| `GIT_COMMIT` | `unknown` | SHA yang dilaporkan `/api/health` |
+| `APP_VERSION` | `0.0.0` | Versi rilis |
+
+`/api/health` → `{ status, environment, version, commit, todos }`. Itulah kontrak
+yang dipakai `deploy/verify.sh` dan `qa/smoke.mjs`.
+
+## CI/CD file map
+
+| File | Role |
+|---|---|
+| `.github/workflows/ci.yml` | Gate: lint, unit, coverage, build, QA smoke (PR + reusable call) |
+| `.github/workflows/cd.yml` | Environment router + image build + per-env deploy + smoke |
+| `.github/actions/deploy/action.yml` | Composite: login GHCR, pull, run with `APP_ENV`, verify health contract |
+| `deploy/run-env.sh` | Start the image for one env, wait for `/api/health` |
+| `deploy/verify.sh` + `deploy/assert-health.mjs` | Assert health reports the expected env and SHA |
+| `qa/smoke.mjs` | 11 HTTP checks; local mode spawns the built app, `QA_BASE_URL` tests a live deploy |
 
 ## Docker
 
 ```bash
-docker build -t trycicd .
-docker run -p 3000:3000 trycicd
-# atau
+docker build -t trycicd:local .
+docker run -p 3000:3000 -e APP_ENV=dev -e GIT_COMMIT=$(git rev-parse --short HEAD) trycicd:local
+
+# ketiga environment sekaligus: dev:3001, staging:3002, production:3003
 docker compose up --build
 ```
 
 Multi-stage: build frontend → prune dev deps → image runtime non-root dengan
 `HEALTHCHECK` ke `/api/health`.
+
+Skrip deploy yang dipakai CI juga bisa dijalankan lokal:
+
+```bash
+bash deploy/run-env.sh trycicd:local staging 3002   # tunggu healthy, cetak health JSON
+bash deploy/verify.sh staging "$(git rev-parse --short HEAD)" 3002
+```
 
 ## Catatan desain
 

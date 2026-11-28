@@ -1,9 +1,29 @@
+x-app: &app
+  build: .
+  image: trycicd:local
+  restart: unless-stopped
+
 services:
-  app:
-    build: .
-    image: trycicd:local
+  dev:
+    <<: *app
     ports:
-      - '3000:3000'
+      - '3001:3000'
     environment:
+      APP_ENV: dev
       PORT: 3000
-    restart: unless-stopped
+
+  staging:
+    <<: *app
+    ports:
+      - '3002:3000'
+    environment:
+      APP_ENV: staging
+      PORT: 3000
+
+  production:
+    <<: *app
+    ports:
+      - '3003:3000'
+    environment:
+      APP_ENV: production
+      PORT: 3000

@@ -112,7 +112,7 @@ describe('todo UI', () => {
 
   it('clicking the health badge reflects the health endpoint', async () => {
     const fetchMock = vi.fn(async (url) => {
-      if (url === '/api/health') return jsonResponse({ status: 'ok', todos: 3 });
+      if (url === '/api/health') return jsonResponse({ status: 'ok', environment: 'staging', version: '1.0.0', commit: 'abc', todos: 3 });
       return jsonResponse([]);
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -122,7 +122,7 @@ describe('todo UI', () => {
 
     document.getElementById('health').dispatchEvent(new Event('click'));
 
-    await vi.waitFor(() => expect(document.getElementById('health').textContent).toContain('0/0'));
+    await vi.waitFor(() => expect(document.getElementById('health').textContent).toBe('health: ok · staging · 3 todo'));
     expect(fetchMock).toHaveBeenCalledWith('/api/health', expect.anything());
   });
 

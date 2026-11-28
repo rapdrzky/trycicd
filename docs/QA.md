@@ -33,10 +33,23 @@ dieksekusi otomatis di GitHub Actions (job `lint`, `unit`, `coverage`, `build`, 
 | Unit | Semua test backend & frontend hijau (matrix per workspace) | `unit` |
 | Coverage | Backend ≥ 90% line / 85% branch / 90% function; frontend ≥ 90/85/90/90 | `coverage` |
 | Build | `vite build` sukses, artefak `frontend/dist` terunggah | `build` |
-| QA E2E | 10 smoke check terhadap server hasil build lulus | `qa` |
+| QA E2E | 11 smoke check terhadap server hasil build lulus | `qa` |
 | Gate akhir | Kelima job di atas `success` | `ci-gate` |
+| Deploy contract | `/api/health` melaporkan `environment` dan `commit` yang di-deploy | `cd.yml` → `deploy` |
+| Post-deploy smoke | 11 check yang sama dijalankan ke container hasil deploy | `cd.yml` → `deploy` |
 
 Artefak yang disimpan 7 hari: `frontend-dist`, `frontend-coverage`, `qa-report`.
+
+Urutan environment dan pemicunya:
+
+| Environment | Pemicu | Verifikasi |
+|---|---|---|
+| dev | push ke `develop` | deploy contract + 11 smoke check |
+| staging | push ke `staging` | deploy contract + 11 smoke check |
+| production | push ke `main` / tag `v*` (bisa diberi required reviewer) | deploy contract + 11 smoke check |
+
+Promosi memakai satu image yang sama: `:sha-<sha>` dibangun sekali, lalu alias
+`:dev` → `:staging` → `:latest` digeser. Rollback = geser alias ke sha lama.
 
 ## 3. Manual / exploratory (belum diotomasi)
 
@@ -48,6 +61,10 @@ Artefak yang disimpan 7 hari: `frontend-dist`, `frontend-coverage`, `qa-report`.
 ## 4. Definition of Done
 
 1. `npm run lint && npm test && npm run build && node qa/smoke.mjs` hijau di lokal.
-2. PR ke `main` → seluruh job CI hijau dan `ci-gate` sukses.
-3. Merge ke `main` → image tercatat di GHCR dengan tag `sha` + `latest`.
-4. Bug ditemukan setelah merge → tambahkan test regresi di commit perbaikan.
+2. PR ke `develop`/`staging`/`main` → seluruh job CI hijau dan `ci-gate` sukses.
+3. Merge ke `develop` → deploy **dev**, kontrak health cocok, 11 smoke check lulus.
+4. Promosi ke `staging` → deploy **staging**, image `:staging` menunjuk sha yang sama.
+5. Merge ke `main` → deploy **production** (approval bila reviewer diaktifkan),
+   `:latest` menunjuk sha tersebut, smoke pasca-deploy lulus.
+6. Bug ditemukan setelah merge → tambahkan test regresi di commit perbaikan,
+   lalu ulangi promosi dev → staging → production.
