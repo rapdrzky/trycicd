@@ -1,18 +1,30 @@
 name: CD
 
 # Branch → environment mapping:
-#   develop → dev        (auto)
-#   staging → staging    (auto)
-#   main    → production (automatically gated by the "production" environment;
-#                         add required reviewers in repo settings to make it manual)
+#   develop → dev        (auto, push)
+#   staging → staging    (auto, push)
+#   main    → production (ONLY when a pull request is merged into main)
+#   tag v*  → production
+#   workflow_dispatch → environment of your choice (manual run)
+#
+# Production is double-gated:
+#   1. It only runs from a *merged pull request* into main (or a v* tag / manual run).
+#      Direct pushes to main do not deploy.
+#   2. The deploy job uses the "production" GitHub Environment, so a human must
+#      approve it before anything ships. Enable this in
+#      Settings → Environments → production → Required reviewers.
+#
 # Every deploy re-runs CI first (workflow_call) — no image ships without lint+tests.
-# ci.yml has no push trigger of its own, so a commit gets exactly one run: the PR
-# gate when it opens a pull request, the deploy pipeline when it lands on a branch.
+# ci.yml also runs on push, so a branch push gets two runs: the CI workflow and
+# the verify job of this pipeline. Both gate the same commit.
 
 on:
   push:
-    branches: [develop, staging, main]
+    branches: [develop, staging]
     tags: ['v*']
+  pull_request:
+    types: [closed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       environment:
@@ -22,7 +34,7 @@ on:
         required: true
 
 concurrency:
-  group: cd-${{ github.ref }}
+  group: cd-${{ github.event.pull_request.base.ref || github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -30,11 +42,17 @@ permissions:
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
+  # For a merged pull request we deploy the base branch tip (main), not the
+  # refs/pull/<n>/merge test merge. For every other event this is github.ref.
+  TARGET_REF: ${{ github.event.pull_request.base.ref || github.ref }}
 
 jobs:
   resolve:
     name: Resolve environment
+    # A closed-but-unmerged pull request must not deploy anything.
+    if: github.event_name != 'pull_request' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       environment: ${{ steps.pick.outputs.environment }}
       alias: ${{ steps.pick.outputs.alias }}
@@ -45,6 +63,9 @@ jobs:
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             environment="${{ inputs.environment }}"
             alias=""
+          elif [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            environment="production"
+            alias="latest"
           elif [[ "${{ github.ref_type }}" == "tag" ]]; then
             environment="production"
             alias="latest"
@@ -52,12 +73,12 @@ jobs:
             case "${{ github.ref_name }}" in
               develop) environment="dev"; alias="dev" ;;
               staging) environment="staging"; alias="staging" ;;
-              main) environment="production"; alias="latest" ;;
               *) echo "branch ${{ github.ref_name }} is not mapped to an environment" >&2; exit 1 ;;
             esac
           fi
           echo "environment=$environment" >> "$GITHUB_OUTPUT"
           echo "alias=$alias" >> "$GITHUB_OUTPUT"
+          echo "event: ${{ github.event_name }}"
           echo "target: $environment${alias:+ (alias $alias)}"
 
   verify:
@@ -69,6 +90,7 @@ jobs:
     name: Build and push image
     needs: [resolve, verify]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       packages: write
@@ -77,6 +99,8 @@ jobs:
       sha-short: ${{ steps.vars.outputs.sha-short }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_REF }}
 
       - id: vars
         shell: bash
@@ -115,14 +139,25 @@ jobs:
     name: Deploy ${{ needs.resolve.outputs.environment }}
     needs: [resolve, image]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment:
       name: ${{ needs.resolve.outputs.environment }}
-      url: http://localhost:3000
     permissions:
       contents: read
       packages: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_REF }}
+
+      - name: Production approval reminder
+        if: needs.resolve.outputs.environment == 'production'
+        run: |
+          echo "### Production deploy" >> "$GITHUB_STEP_SUMMARY"
+          echo "This run only starts after a required reviewer approves the"
+          echo "'production' environment. Configure reviewers at:"
+          echo "Settings → Environments → production → Required reviewers."
+          echo "If that list is empty, production deploys without human approval."
 
       - uses: actions/setup-node@v4
         with:

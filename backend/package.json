@@ -9,5 +9,8 @@
     "dev": "node --watch src/main.js",
     "test": "node --test \"test/*.test.js\"",
     "coverage": "node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-lines=90 --test-coverage-branches=85 --test-coverage-functions=90 \"test/*.test.js\""
+  },
+  "engines": {
+    "node": "^22.12.0"
   }
 }

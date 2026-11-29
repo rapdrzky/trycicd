@@ -35,4 +35,16 @@ describe('api client', () => {
 
     await expect(api.health()).rejects.toMatchObject({ status: 502, message: 'HTTP 502' });
   });
+
+  it('falls back to the HTTP status when the JSON error body has no error field', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => respond(JSON.stringify({ message: 'nope' }), 500)));
+
+    await expect(api.list()).rejects.toMatchObject({ status: 500, message: 'HTTP 500' });
+  });
+
+  it('keeps an empty JSON body as null without throwing', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => respond('', 200)));
+
+    await expect(api.list()).resolves.toBeNull();
+  });
 });

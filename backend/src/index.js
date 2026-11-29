@@ -10,9 +10,10 @@ export const DIST_DIR = resolve(here, '../../frontend/dist');
 
 /** Bind the app to a port. Returns the listening server; caller owns the lifecycle. */
 export async function start({ port = Number(process.env.PORT ?? 3000), host = process.env.HOST ?? '0.0.0.0', store, config } = {}) {
+  const resolvedConfig = config ?? readConfig();
   const app = createApp({
     store: store ?? new TodoStore(),
-    config: config ?? readConfig(),
+    config: resolvedConfig,
     publicDir: DIST_DIR,
   });
   const server = (await import('node:http')).createServer(app);
@@ -23,15 +24,11 @@ export async function start({ port = Number(process.env.PORT ?? 3000), host = pr
   });
 
   const { port: bound } = server.address();
-  await mkdir(DIST_DIR, { recursive: true }).catch(() => {});
-  console.log(`API listening on http://localhost:${bound} (env=${config?.environment ?? readConfig().environment})`);
+  await mkdir(DIST_DIR, { recursive: true });
+  console.log(`API listening on http://localhost:${bound} (env=${resolvedConfig.environment})`);
   return server;
 }
 
 export async function close(server) {
   await new Promise((ok) => server.close(ok));
-}
-
-export function isMain() {
-  return Boolean(process.argv[1]) && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 }

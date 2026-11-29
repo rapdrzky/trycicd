@@ -6,3 +6,6 @@ coverage/
 .env
 .env.*
 !.env.example
+
+# Konfigurasi dan skill lokal omp: memuat MEMORY.MD pribadi pemilik.
+.omp/

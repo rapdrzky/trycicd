@@ -32,9 +32,8 @@ export function decodePath(pathname) {
  * escapes the root, or is not a regular file.
  */
 export async function resolveStatic(root, pathname) {
-  const rel = normalize(decodePath(pathname));
   if (!root) return null;
-  if (rel.includes('..')) return null;
+  const rel = normalize(decodePath(pathname));
   if (rel === '/' || rel === '\\') return resolveStatic(root, '/index.html');
 
   const file = join(root, rel);

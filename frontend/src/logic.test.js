@@ -67,6 +67,14 @@ describe('sortTodos', () => {
     expect(sortTodos(source).map((t) => t.id)).toEqual([3, 2, 1]);
     expect(source.map((t) => t.id)).toEqual([1, 2, 3]);
   });
+
+  it('keeps the original order for items tied on done and id', () => {
+    const source = [
+      { id: 5, done: false, title: 'first' },
+      { id: 5, done: false, title: 'second' },
+    ];
+    expect(sortTodos(source).map((t) => t.title)).toEqual(['first', 'second']);
+  });
 });
 
 describe('describeError', () => {
@@ -74,5 +82,10 @@ describe('describeError', () => {
     expect(describeError(new Error('boom'))).toBe('boom');
     expect(describeError('plain')).toBe('plain');
     expect(describeError(null)).toBe('Terjadi kesalahan tidak dikenal');
+  });
+
+  it('falls back for an Error with an empty message and for an empty string', () => {
+    expect(describeError(new Error(''))).toBe('Terjadi kesalahan tidak dikenal');
+    expect(describeError('')).toBe('Terjadi kesalahan tidak dikenal');
   });
 });

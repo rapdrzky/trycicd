@@ -116,6 +116,14 @@ test('DELETE /api/todos/:id returns 204 then 404', () => {
   assert.equal(handleRequest({ method: 'DELETE', pathname: '/api/todos/1', store }).status, 404);
 });
 
+test('PATCH without a body applies an empty patch instead of crashing', () => {
+  const store = freshStore();
+  const res = handleRequest({ method: 'PATCH', pathname: '/api/todos/1', store });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.title, 'write tests');
+  assert.equal(res.body.done, false);
+});
+
 test('unknown API path returns 404, wrong method returns 405', () => {
   const store = freshStore();
   assert.equal(handleRequest({ method: 'GET', pathname: '/api/nope', store }).status, 404);

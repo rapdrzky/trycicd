@@ -67,5 +67,3 @@ export function createApp({ store = new TodoStore(), config = readConfig(), publ
     res.end(payload);
   };
 }
-
-export { readConfig, TodoStore, MAX_BODY_BYTES };

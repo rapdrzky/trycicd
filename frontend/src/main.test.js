@@ -126,6 +126,38 @@ describe('todo UI', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/health', expect.anything());
   });
 
+  it('clicking the health badge falls back to "local" when environment is missing', async () => {
+    const fetchMock = vi.fn(async (url) => {
+      if (url === '/api/health') return jsonResponse({ status: 'ok', todos: 0 });
+      return jsonResponse([]);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await import('./main.js');
+    await vi.waitFor(() => expect(document.querySelectorAll('#list .item')).toHaveLength(0));
+
+    document.getElementById('health').dispatchEvent(new Event('click'));
+
+    await vi.waitFor(() => expect(document.getElementById('health').textContent).toBe('health: ok · local · 0 todo'));
+    expect(document.getElementById('health').dataset.state).toBe('ok');
+  });
+
+  it('the badge turns to error when health reports a non-ok status', async () => {
+    const fetchMock = vi.fn(async (url) => {
+      if (url === '/api/health') return jsonResponse({ status: 'degraded', environment: 'production', todos: 1 });
+      return jsonResponse([]);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await import('./main.js');
+    await vi.waitFor(() => expect(document.querySelectorAll('#list .item')).toHaveLength(0));
+
+    document.getElementById('health').dispatchEvent(new Event('click'));
+
+    await vi.waitFor(() => expect(document.getElementById('health').dataset.state).toBe('error'));
+    expect(document.getElementById('health').textContent).toBe('health: degraded · production · 1 todo');
+  });
+
   it('deleting removes the row after the API confirms', async () => {
     const fetchMock = vi.fn(async (url, init) => {
       if (!init?.method) return jsonResponse([{ id: 4, title: 'hapus aku', done: false }]);

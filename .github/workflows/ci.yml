@@ -3,6 +3,8 @@ name: CI
 on:
   pull_request:
     branches: [main, staging, develop]
+  push:
+    branches: [main, staging, develop]
   workflow_dispatch:
   workflow_call:
 
@@ -17,6 +19,7 @@ jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,6 +32,7 @@ jobs:
   unit:
     name: Unit tests (${{ matrix.workspace }})
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -46,6 +50,7 @@ jobs:
   coverage:
     name: Coverage gate
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -69,6 +74,7 @@ jobs:
     name: Build frontend
     needs: [lint, unit]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -88,6 +94,7 @@ jobs:
     needs: [lint, unit, coverage, build]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Verify every upstream job succeeded
         run: |
