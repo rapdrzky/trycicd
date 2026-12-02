@@ -1,11 +1,29 @@
+# Dependencies
 node_modules/
+
+# Build output
+frontend/dist/
 dist/
+
+# Test coverage
 coverage/
 *.log
 .DS_Store
+
+# Environment / local config
 .env
 .env.*
 !.env.example
 
 # Konfigurasi dan skill lokal omp: memuat MEMORY.MD pribadi pemilik.
 .omp/
+# Logs
+*.log
+npm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
